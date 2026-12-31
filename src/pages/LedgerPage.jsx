@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import './ledgerPage.css';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -161,7 +162,7 @@ export default function LedgerPage() {
   }
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg ledger-page">
       {/* Toolbar */}
       <section className="glass-panel stack-md">
         <div className="toolbar-row">
@@ -323,7 +324,11 @@ export default function LedgerPage() {
                       onClick={() => setSelectedIndex(block.index)}
                     >
                       <td className="tabular" style={{ fontWeight: 600 }}>
-                        #{block.index}
+                        <button type="button" className="ledger-block-button"
+                          aria-pressed={isSelected} aria-label={`Inspect block ${block.index}`}
+                          onClick={() => setSelectedIndex(block.index)}>
+                          #{block.index}
+                        </button>
                       </td>
                       <td>
                         <span className={`status-tag ${typeClass}`}>{block.type}</span>

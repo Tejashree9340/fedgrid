@@ -8,6 +8,7 @@ import { importError, inspectResearchFile } from './src/researchImport.ts';
 import express from 'express';
 import multer from 'multer';
 import { FedGridStore } from './src/fedGridStore.ts';
+import { mountReservations } from './src/evReservations.ts';
 import { aggregateFedAvg } from './src/fedAvg.ts';
 import { GoogleGenAI, Type } from '@google/genai';
 
@@ -208,7 +209,8 @@ function appendBlock(
     | 'NEGOTIATION_DECISION'
     | 'SCHEDULE_APPROVED',
   payload: Record<string, unknown>,
-  validatorId: string
+  validatorId: string,
+  scope = { dataset_id: state.datasetId, dataset_name: state.datasetName }
 ) {
   if (!AUTHORIZED_VALIDATORS.includes(validatorId)) {
     const err = new Error(`Validator '${validatorId}' is not authorized by PoA policy.`);
@@ -228,7 +230,7 @@ function appendBlock(
     index: prev.index + 1,
     timestamp: new Date().toISOString(),
     type,
-    payload: canonicalize({ ...payload, dataset_id: state.datasetId, dataset_name: state.datasetName }) as Record<string, unknown>,
+    payload: canonicalize({ ...payload, ...scope }) as Record<string, unknown>,
     previous_hash: prev.hash,
     validator_id: validatorId,
   };
@@ -790,6 +792,7 @@ function buildNodeDataset(nodeId: string) {
     yTrainNorm: yNorm.slice(0, splitIdx),
     XTest: X.slice(splitIdx),
     yTestRaw: yRaw.slice(splitIdx),
+    testTimestamps: validTargets.slice(splitIdx).map(index=>rows[index].timestamp),
   };
 }
 
@@ -1316,7 +1319,7 @@ async function runNegotiationRound(
   if (!validation.passed) throw new Error('The generated schedule failed deterministic validation.');
 
   let mode = 'rule_based_fallback';
-  let explanation = `Deterministic coordinator validated ${decision.total_allocated_kwh} kWh of ${decision.total_requested_kwh} kWh requested across ${schedule.length} sites (peak ${decision.peak_slot_load_kwh} kWh <= ${effectiveCapacity} kWh limit): ${validation.accepted_count} accepted, ${validation.reduced_count} reduced-power, ${validation.delayed_count} delayed, ${validation.rejected_count} rejected.`;
+  let explanation = `Deterministic coordinator validated ${decision.total_allocated_kwh.toFixed(1)} kWh of ${decision.total_requested_kwh.toFixed(1)} kWh requested across ${schedule.length} sites (peak ${decision.peak_slot_load_kwh.toFixed(1)} kWh <= ${effectiveCapacity.toFixed(1)} kWh limit): ${validation.accepted_count} accepted, ${validation.reduced_count} reduced-power, ${validation.delayed_count} delayed, ${validation.rejected_count} rejected.`;
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (preferGemini && apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
@@ -1461,6 +1464,30 @@ async function startServer() {
     limits: { fileSize: 720 * 1024 * 1024, files: 1, fields: 2, fieldSize: 8192 },
   });
   app.use(express.json({ limit: '5mb' }));
+  const reservations = mountReservations(app, store, atomicState, (payload) => {
+    appendBlock('ENERGY_TRANSACTION', payload, 'validator_grid_coordinator',
+      { dataset_id: 'bengaluru-bookings', dataset_name: 'Bengaluru booking simulation' });
+  },(dataset,node,interval)=>{
+    if (dataset!==state.datasetId) return null;
+    const prediction=forecastNextInterval(new Date(interval-3_600_000).toISOString());
+    const kw=prediction?.predicted_site_kwh[node];
+    return prediction&&kw!==undefined&&Number.isFinite(kw)?{kw,round:prediction.model_round}:null;
+  });
+  if (process.env.FEDGRID_PUBLIC_DEPLOYMENT === '1') {
+    app.use('/api',(req,res,next)=>{
+      if (req.path==='/health' && req.method==='GET') return next();
+      if (/^\/ledger\/admin\/(tamper|reset)(\/|$)/i.test(req.path)) {
+        return res.status(404).json({message:'API endpoint not found.'});
+      }
+      if (req.get('Sec-Fetch-Site')==='cross-site' && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+        return res.status(403).json({message:'Cross-site requests are disabled.'});
+      }
+      const access=reservations.access(req);
+      if (access.role!=='admin' && !access.superAdmin) return res.status(403).json({message:'Research administrator access required.'});
+      res.set('Cache-Control','no-store');
+      next();
+    });
+  }
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'fedgrid-agents-runtime' });
@@ -1625,6 +1652,42 @@ async function startServer() {
     }
   });
 
+  app.get('/api/fl/comparison', (_req, res) => {
+    const datasets=state.nodes.map(node=>buildNodeDataset(node.id)).filter(ds=>ds!==null);
+    if (!datasets.length || datasets.length!==state.nodes.length) {
+      return res.status(422).json({message:'Every site needs a chronological holdout for a full-network comparison.'});
+    }
+    const initial=new Array(FEATURE_NAMES.length).fill(0);
+    const local=datasets.map(ds=>trainLocalGd(ds.XTrain,ds.yTrainNorm,initial,0,36,0.08));
+    let global={weights:initial,bias:0};
+    for (let round=0;round<6;round++) {
+      global=aggregateFedAvg(datasets.map(ds=>({
+        ...trainLocalGd(ds.XTrain,ds.yTrainNorm,global.weights,global.bias,6,0.08),samples:ds.XTrain.length,
+      })));
+    }
+    const indexed=datasets.map(ds=>new Map(ds.testTimestamps.map((timestamp,index)=>[timestamp,index])));
+    const frames: Array<{timestamp:string;actual:number;local:number;federated:number}>=[];
+    for (const timestamp of datasets[0].testTimestamps) {
+      const indexes=indexed.map(entries=>entries.get(timestamp));
+      if (indexes.some(index=>index===undefined)) continue;
+      const previous=frames.at(-1);
+      if (previous && Date.parse(timestamp)-Date.parse(previous.timestamp)!==3_600_000) break;
+      const frame={timestamp,actual:0,local:0,federated:0};
+      for (const [site,ds] of datasets.entries()) {
+        const index=indexes[site]!;
+        const predict=(weights:number[],bias:number)=>Math.max(0,ds.mean+ds.std*
+          ds.XTest[index].reduce((sum,feature,j)=>sum+feature*weights[j],bias));
+        frame.actual+=ds.yTestRaw[index];
+        frame.local+=predict(local[site].w,local[site].b);
+        frame.federated+=predict(global.weights,global.bias);
+      }
+      frames.push(frame);
+      if (frames.length===24) break;
+    }
+    if (frames.length<2) return res.status(422).json({message:'The sites have no shared contiguous chronological holdout.'});
+    res.json({dataset:state.datasetName,datasetId:state.datasetId,provenance:state.dataProvenance,
+      modelVersion:'regularized-linear-gd36-fedavg6x6-v1',frames});
+  });
   app.get('/api/fl/metrics', (_req, res) => {
     if (!state.initialized) {
       return res.json({ rounds: [], baselines: null, latest_round: null });

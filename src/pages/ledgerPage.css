@@ -1,0 +1,8 @@
+.ledger-page .code-block { background:var(--bg-surface-muted); }
+.ledger-page .callout-success { color:var(--status-success); }
+.ledger-page .callout-warning { color:var(--status-warning); }
+.ledger-page .callout-danger { color:var(--status-danger); }
+.ledger-block-button { color:var(--accent-cyan); padding:6px; text-decoration:underline; text-underline-offset:3px; }
+.ledger-block-button:focus-visible { outline:2px solid var(--accent-cyan); outline-offset:2px; }
+.ledger-page .bid-meta-row { overflow-wrap:anywhere; }
+.ledger-page .ledger-grid > * { min-width:0; }

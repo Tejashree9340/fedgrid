@@ -99,3 +99,18 @@ The opening preview uses a real-time 3D scene, a GSAP driving and camera timelin
 - Casual Female by Quaternius, CC0, from the Ultimate Animated Character Pack. The live-grid pedestrians use the rigged model. [Original pack](https://quaternius.com/packs/ultimatedanimatedcharacter.html) · [GLB distribution](https://app.cinevva.com/guides/free-character-animations-rigging)
 
 - Male Casual by Quaternius, CC0 1.0, from the Animated Men Pack. [Original pack](https://quaternius.com/packs/animatedmen.html) · [GLB conversion](https://huggingface.co/datasets/codepawl/quaternius-glb)
+
+## Firebase-backed Google sign-in
+
+1. In the approved Firebase project, open **Authentication → Sign-in method**, enable **Google**, and select a project support email. Add the hostname serving FedGrid under **Authentication → Settings → Authorized domains**, including `localhost` for local testing.
+2. In the Google Cloud project backing that Firebase project, use the Google **Web application** OAuth client associated with the Firebase Google provider. Register the exact FedGrid callback as an authorized redirect URI. For local port 3027, register `http://localhost:3027/api/ev/auth/google/callback` and open the app at `http://localhost:3027/ev`. Keep the hostname consistent so the browser returns the sign-in cookie. If the consent screen is in Testing, add the intended Google accounts as test users.
+3. Set the following values in private server configuration and restart FedGrid after approval.
+
+   - `FEDGRID_GOOGLE_AUTH_MODE=firebase`
+   - `FEDGRID_FIREBASE_API_KEY` from the Firebase project's Web API configuration
+   - `FEDGRID_GOOGLE_CLIENT_ID` and `FEDGRID_GOOGLE_CLIENT_SECRET` from that Google Web OAuth client
+   - `FEDGRID_GOOGLE_REDIRECT_URI` matching the registered callback exactly
+
+No Firebase Admin SDK or service account key is required. Firebase verifies the Google identity and FedGrid keeps using its own local session and access rules. Existing Google-linked FedGrid accounts keep their records. A new Google identity can create a customer account. An existing password account with the same email continues to use its password until an explicit linking workflow is implemented. Firebase mode does not bootstrap a Super Admin. Previously configured installations may retain their existing direct Google flow by selecting `FEDGRID_GOOGLE_AUTH_MODE=direct`.
+
+[Firebase Google provider setup](https://firebase.google.com/docs/auth/web/google-signin) · [Firebase Auth REST API](https://firebase.google.com/docs/reference/rest/auth#section-sign-in-with-oauth-credential)

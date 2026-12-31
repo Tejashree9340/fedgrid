@@ -75,7 +75,7 @@ export default function NegotiationPage() {
       addToast(
         'success',
         `Negotiation cleared (${result.mode})`,
-        `${result.coordinator_decision.total_allocated_kwh} kWh allocated with ${result.coordinator_decision.conflicts_resolved} conflict(s) resolved.`
+        `${result.coordinator_decision.total_allocated_kwh.toFixed(1)} kWh allocated with ${result.coordinator_decision.conflicts_resolved} conflict(s) resolved.`
       );
     } catch (err) {
       addToast('error', 'Negotiation failed', extractApiError(err).message);
@@ -282,11 +282,11 @@ export default function NegotiationPage() {
               )}
             </div>
             <p style={{ color: 'var(--text-primary)', fontSize: 14 }}>
-              {activeRound.explanation}
+              {activeRound.explanation?.replace(/\b\d+(?:\.\d+)?(?=\s+kWh\b)/g, (value) => Number(value).toFixed(1))}
             </p>
             {activeRound.validation && (
               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Validated against {activeRound.validation.effective_capacity_kwh} kWh ceiling ·{' '}
+                Validated against {activeRound.validation.effective_capacity_kwh.toFixed(1)} kWh ceiling ·{' '}
                 {activeRound.validation.accepted_count ?? 0} accepted ·{' '}
                 {activeRound.validation.reduced_count ?? 0} reduced power ·{' '}
                 {activeRound.validation.delayed_count ?? 0} delayed ·{' '}
@@ -380,8 +380,8 @@ export default function NegotiationPage() {
                   <BarChart data={slotChartData} margin={{ top: 16, right: 16, left: 0, bottom: 4 }}>
                     <CartesianGrid stroke="#e3e0d7" strokeDasharray="3 3" />
                     <XAxis dataKey="slot" stroke="#6b7280" tick={{ fontSize: 12 }} />
-                    <YAxis stroke="#6b7280" tick={{ fontSize: 12 }} unit=" kWh" width={72} />
-                    <Tooltip
+                    <YAxis stroke="#6b7280" tick={{ fontSize: 12 }} tickFormatter={(value) => Number(value).toFixed(1)} unit=" kWh" width={72} />
+                    <Tooltip formatter={(value, name) => [`${Number(value).toFixed(1)} kWh`, name]}
                       contentStyle={{
                         background: '#ffffff',
                         border: '1px solid #d5d1c6',

@@ -1,0 +1,9 @@
+.git
+.env*
+node_modules
+dist
+data/*
+!data/bengaluru-directory.json
+!data/bengaluru-basemap.geojson.gz
+!data/bengaluru-map-font.pbf
+*.log

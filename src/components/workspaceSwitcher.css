@@ -1,0 +1,23 @@
+.workspace-switch {position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;color:#f5f5f5;z-index:12;}
+.workspace-switch-logo {display:grid;place-items:center;width:32px;height:32px;background:#e8d34d;color:#101112;border-radius:6px;flex:none;}
+.workspace-switch-trigger {display:flex;align-items:center;gap:7px;min-height:36px;padding:5px 9px;background:#242629;color:#f5f5f5;border:1px solid #56595e;border-radius:6px;font:600 13px/1.2 system-ui,sans-serif;white-space:nowrap;}
+.workspace-switch-trigger[aria-expanded=true] {border-color:#e8d34d;}
+.workspace-switch-popover {position:absolute;top:calc(100% + 8px);left:0;width:min(320px,calc(100vw - 48px));padding:5px;border:1px solid #56595e;border-radius:8px;background:#1b1d20;box-shadow:0 16px 32px #0006;}
+.workspace-switch-popover[hidden] {display:none;}
+.workspace-switch-popover a {display:grid;grid-template-columns:18px minmax(0,1fr) 16px;align-items:center;gap:10px;padding:9px;border-radius:5px;color:#f5f5f5;text-decoration:none;text-align:left;font:inherit;}
+.workspace-switch-popover a:hover,.workspace-switch-popover a:focus-visible {background:#292c30;}
+.workspace-switch-popover a[aria-current=page] {color:#e8d34d;background:#323025;}
+.workspace-switch-popover strong,.workspace-switch-popover small {display:block;}
+.workspace-switch-popover strong {font-size:13px;}
+.workspace-switch-popover small {font-size:11px;color:#b7bdc5;line-height:1.4;}
+.workspace-switch :focus-visible {outline:2px solid #e8d34d;outline-offset:2px;}
+.workspace-switch-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+@media(max-width:560px) {
+  .workspace-switch {gap:4px;}
+  .workspace-switch-logo {width:27px;height:27px;}
+  .workspace-switch-trigger {font-size:12px;padding-inline:6px;gap:4px;}
+  .workspace-switch-popover {width:min(300px,calc(100vw - 78px));}
+  .topbar-left:has(.workspace-switch) .topbar-title {display:none;}
+}
+.workspace-background-research {position:fixed;inset:0;visibility:hidden;pointer-events:none;}
+.workspace-background-research * {visibility:hidden !important;}

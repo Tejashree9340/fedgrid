@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { compareCharging } from '../src/pages/compareCharging.js';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildCityParcels } from '../src/scene/cityLayout.js';
@@ -79,6 +80,11 @@ try {
   const nodeId = initial.nodes[0].id;
   const negotiate = () => request('/negotiate', { method: 'POST', body: { target_hour: 18, prefer_gemini: false } });
   const prior = await negotiate();
+  const midnight = await request('/negotiate', { method: 'POST', body: {
+    target_hour: 0, prefer_gemini: false, sim_context: { available_grid_kw: 644.0699999999999 },
+  } });
+  assert.match(midnight.explanation, /644\.1 kWh limit/);
+  assert.equal(midnight.validation.effective_capacity_kwh, 644.0699999999999);
   const original = prior.bids.find((bid) => bid.node_id === nodeId);
   const updatedPolicy = original.policy === 'battery_preserving' ? 'cost_first' : 'battery_preserving';
   await request(`/nodes/${encodeURIComponent(nodeId)}/policy`, { method: 'PUT', body: { policy: updatedPolicy } });
@@ -170,6 +176,26 @@ try {
     assert.equal(experiment.nodes.length, expectedSites);
     assert.equal(experiment.total_rows, 720 * expectedSites);
     assert.equal(experiment.forecast_ready_sites, expectedSites);
+    const comparison=await request('/fl/comparison');
+    assert.deepEqual(comparison,await request('/fl/comparison'));
+    assert.equal(comparison.datasetId,experiment.dataset_id);
+    assert.ok(comparison.frames.length>=2);
+    const expand=key=>comparison.frames.flatMap(frame=>Array(60).fill(frame[key]));
+    const demands=expand('actual');
+    const capacity=Math.max(...demands)+40;
+    for (const seed of [42,43]) {
+      const results=compareCharging(demands,{capacity,chargerKw:22,chargers:4,vehicles:30,seed,
+        forecasts:{local:expand('local'),federated:expand('federated')}});
+      for (const method of ['conventional','capacityAware','local','federated']) {
+        assert.ok(results[method].peak<=capacity+1e-8);
+        assert.equal(results[method].overload,0);
+      }
+      console.log('Comparison',name,seed,JSON.stringify(Object.fromEntries(
+        ['conventional','capacityAware','local','federated'].map(method=>{
+          const {completed,delivered,averageWait,mae,rmse}=results[method];
+          return [method,{completed,delivered,averageWait,mae,rmse}];
+        }))));
+    }
     assert.equal(buildCityParcels(experiment.nodes).length, expectedSites);
     assert.deepEqual(await request('/negotiations'), []);
     assert.equal((await request('/fl/metrics')).rounds.length, 0);

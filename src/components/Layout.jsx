@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import ToastContainer from './ToastContainer';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 const NAV_ITEMS = [
   { to: '/simulation', label: 'Live Grid', icon: Box },
@@ -120,6 +121,7 @@ export default function Layout({ onReplayIntro }) {
             >
               <Menu size={18} />
             </button>
+            <WorkspaceSwitcher workspace="research" />
             <h1 className="topbar-title">{currentTitle}</h1>
             {hasEnv && !historical && !traffic && (
               <div className="topbar-meta" aria-label="Environment summary">

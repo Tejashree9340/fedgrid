@@ -452,12 +452,12 @@ function EnergySimulation({ openHistory, onSceneReady, onSceneError }) {
       appendActivity(
         'success',
         `Coordination Cleared (${sourceLabel})`,
-        `${res.coordinator_decision.total_allocated_kwh} kWh allocated · ${res.coordinator_decision.conflicts_resolved} conflict(s)`
+        `${res.coordinator_decision.total_allocated_kwh.toFixed(1)} kWh allocated · ${res.coordinator_decision.conflicts_resolved} conflict(s)`
       );
       addToast(
         'success',
         'Grid Coordination Cleared',
-        `${res.coordinator_decision.total_allocated_kwh} kWh allocated · constraint check ${res.validation?.passed ? 'passed' : 'flagged'}`
+        `${res.coordinator_decision.total_allocated_kwh.toFixed(1)} kWh allocated · constraint check ${res.validation?.passed ? 'passed' : 'flagged'}`
       );
     } catch (err) {
       addToast('error', 'Negotiation failed', extractApiError(err).message);
@@ -657,8 +657,8 @@ function EnergySimulation({ openHistory, onSceneReady, onSceneError }) {
             {demandForecast && <p className="panel-subtitle">
               FedAvg round {demandForecast.model_round} predicts {demandForecast.predicted_demand_kw.toFixed(1)} kW
               {' '}at {demandForecast.timestamp.slice(11, 16)} UTC.
-              {' '}Scheduled charging {latestNeg.coordinator_decision.slot_totals_kwh[demandForecast.timestamp.slice(11, 16)] ?? 0} kW
-              {' '}of {latestNeg.coordinator_decision.slot_limits_kwh[demandForecast.timestamp.slice(11, 16)] ?? 0} kW available.
+              {' '}Scheduled charging {(latestNeg.coordinator_decision.slot_totals_kwh[demandForecast.timestamp.slice(11, 16)] ?? 0).toFixed(1)} kW
+              {' '}of {(latestNeg.coordinator_decision.slot_limits_kwh[demandForecast.timestamp.slice(11, 16)] ?? 0).toFixed(1)} kW available.
               {' '}{latestNeg.coordinator_decision.total_requested_kwh} kWh requested across the schedule.
               {currentTimestamp === demandForecast.timestamp && <> Benchmark load at this interval was {buildingLoadKw.toFixed(1)} kW.</>}
             </p>}
@@ -1191,7 +1191,7 @@ function EnergySimulation({ openHistory, onSceneReady, onSceneError }) {
 
           {latestNeg && (
             <div style={{ marginTop: 8, fontSize: 11.5, color: 'var(--text-muted)' }}>
-              Last Negotiation: {latestNeg.coordinator_decision.total_allocated_kwh} kWh allocated ·{' '}
+              Last Negotiation: {latestNeg.coordinator_decision.total_allocated_kwh.toFixed(1)} kWh allocated ·{' '}
               Validation {latestNeg.validation?.passed ? 'passed' : 'checked'}
             </div>
           )}
