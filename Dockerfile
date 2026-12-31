@@ -15,5 +15,5 @@ COPY --from=build /app/src ./src
 COPY --from=build /app/fedgrid-agents/sample-data ./fedgrid-agents/sample-data
 COPY --from=build /app/data/bengaluru-directory.json /app/data/bengaluru-basemap.geojson.gz /app/data/bengaluru-map-font.pbf ./data/
 RUN mkdir /storage && chown node:node /storage
-USER node
-CMD ["node","server.ts"]
+COPY docker-start.mjs ./
+CMD ["node","docker-start.mjs"]
