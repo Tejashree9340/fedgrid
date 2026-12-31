@@ -197,8 +197,10 @@ export default function UploadPage() {
       navigate('/simulation', { state: { freshImport: true, datasetId: result.environment.dataset_id, warnings: result.warnings } });
     } catch (err) {
       const parsed = extractApiError(err, 'Failed to load demo dataset.');
-      setErrorState(parsed);
-      addToast('error', 'Demo load failed', parsed.message);
+      const needsAdmin = [401, 403].includes(err?.response?.status);
+      const message = needsAdmin ? 'Sign in to Control Centre with a Research administrator account, then return here to load the demo.' : parsed.message;
+      setErrorState({ ...parsed, message, needsAdmin });
+      addToast('error', 'Demo load failed', message);
     } finally {
       setUploading(false);
     }
@@ -310,7 +312,7 @@ export default function UploadPage() {
           <div className="callout callout-danger" style={{ marginTop: 18 }} role="alert">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
               <AlertTriangle size={16} />
-              <span>{errorState.message}</span>
+              <span>{errorState.message}{errorState.needsAdmin && <> <Link to="/admin">Open Control Centre</Link></>}</span>
             </div>
             {errorState.details.length > 0 && (
               <ul style={{ margin: '8px 0 0 18px', padding: 0, fontSize: 13 }}>

@@ -1,6 +1,33 @@
 # FedGrid Agents
 
+[Open the live FedGrid application](https://fedgrid-agents-omega.vercel.app/) · [Live Grid](https://fedgrid-agents-omega.vercel.app/simulation) · [Datasets](https://fedgrid-agents-omega.vercel.app/upload) · [Control Centre](https://fedgrid-agents-omega.vercel.app/admin)
+
+FedGrid Agents is a research and demonstration platform for data-driven energy forecasting, grid coordination, and simulated EV charging. EV Connect reservations and ChargePass entries are for simulated charging bays.
+
 This root project combines the React application and Express API on one origin. The nested [Docker implementation](fedgrid-agents/README.md) has its own frontend, FastAPI service and Java ledger. The root app runs independently of it.
+
+## Technology stack
+
+| Area | Technology and purpose |
+| --- | --- |
+| Interface | React 19, React Router, Vite, Tailwind CSS, Lucide and Recharts power the workspaces, dashboards and charts. |
+| 3D and maps | Three.js, React Three Fiber, Drei, GLB assets and GSAP render the opening cinematic and interactive charging environments. MapLibre GL renders the Bengaluru directory with OpenStreetMap-derived data. |
+| API and storage | Node.js 24, TypeScript, Express, Multer and native `node:sqlite` handle uploads, persistent datasets, models, accounts, bookings and ledger records. Docker packages the full runtime. |
+| Authentication | Google OAuth with PKCE and Firebase Authentication verify Google identities. FedGrid issues its own session cookie and checks administrator and operator access on the server. |
+| Machine learning | A custom linear demand forecaster trains locally per site. Sample-weighted FedAvg aggregates local weights and bias. Chronological holdouts provide MAE and RMSE, and model versions are persisted. |
+| Agent coordination | Deterministic scheduling applies cost, renewable energy and battery policies within grid, charger and energy constraints. Optional Gemini 2.5 Flash generates explanations when configured. Allocation and validation run without Gemini. |
+| EV booking and audit | SQLite transactions protect booking state and bay allocation. ChargePass uses QR codes for simulated entry and a backend worker advances charging sessions. The research and charging ledger is a centralized SHA-256 hash chain. |
+| Deployment | Vercel serves the built frontend. Same-origin `/api/*` requests are forwarded over HTTPS through Tailscale Funnel to the persistent Express backend. Firebase provides Google sign-in on its Spark plan. |
+
+## Live deployment
+
+The public deployment depends on the backend computer, Tailscale and the FedGrid process staying online. SQLite lives on the backend computer. Vercel serves static build files and does not store application records.
+
+To reproduce the deployment, build with `npm run build`, publish only the `dist` output to Vercel, and configure `/api/:path*` as the first rewrite to `<funnel-origin>/api/:path*`. Use `/index.html` as the fallback for frontend routes. Run the Express backend on a dedicated loopback port and point Funnel at that port. Set `FEDGRID_PUBLIC_DEPLOYMENT=1` and use a persistent `FEDGRID_DB_PATH`.
+
+Set Google and Firebase credentials on the backend using the names in [.env.example](.env.example). Authorize the production hostname in Firebase and register the exact callback `https://fedgrid-agents-omega.vercel.app/api/ev/auth/google/callback` on the Google OAuth client. Keep secrets and SQLite files outside the Vercel artifact and Git. Administrator access is assigned on the server.
+
+The live verification covered Google administrator sign-in, loading the bundled `sample_energy.csv` through Datasets, and opening the generated Live Grid. The demo contains 1,488 observations across seven sites.
 
 ## Run locally
 

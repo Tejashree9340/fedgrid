@@ -55,7 +55,7 @@ export function getSampleCsvUrl() {
 }
 
 export async function fetchSampleCsvFile() {
-  const resp = await mlClient.get('/dataset/sample', { responseType: 'blob' });
+  const resp = await mlClient.get('/dataset/sample', { responseType: 'text' });
   return new File([resp.data], 'sample_energy.csv', { type: 'text/csv' });
 }
 

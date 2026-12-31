@@ -76,6 +76,7 @@ export function mountReservations(
   const firebaseApiKey = process.env.FEDGRID_FIREBASE_API_KEY?.trim();
   const googleMode = process.env.FEDGRID_GOOGLE_AUTH_MODE?.trim() || (firebaseApiKey ? 'firebase' : 'direct');
   const useFirebase = googleMode === 'firebase';
+  const googleLinkEmail = process.env.FEDGRID_EV_FIREBASE_LINK_ADMIN_EMAIL?.trim().toLowerCase();
   const bootstrapEmail = (useFirebase
     ? process.env.FEDGRID_EV_FIREBASE_SUPER_ADMIN_EMAIL
     : process.env.FEDGRID_EV_SUPER_ADMIN_EMAIL)?.trim().toLowerCase();
@@ -131,11 +132,19 @@ export function mountReservations(
       const owner = store.transaction(() => {
         const linked = db.prepare('SELECT g.owner,a.email FROM ev_google_accounts g JOIN ev_accounts a ON a.id=g.owner WHERE g.subject=?').get(profile.sub);
         if (linked && linked.email!==email) return null;
-        const id = linked ? String(linked.owner) : randomUUID();
+        const existing = db.prepare('SELECT id,role FROM ev_accounts WHERE email=?').get(email);
+        const approvedAdminLink = useFirebase && email === googleLinkEmail &&
+          email === process.env.FEDGRID_EV_ADMIN_EMAIL?.trim().toLowerCase() && existing?.role === 'admin';
+        const id = linked ? String(linked.owner) : approvedAdminLink ? String(existing.id) : randomUUID();
         if (!linked) {
-          if (email===process.env.FEDGRID_EV_ADMIN_EMAIL?.toLowerCase() || db.prepare('SELECT id FROM ev_accounts WHERE email=?').get(email)) return null;
-          const name = typeof profile.name==='string' && profile.name.trim() ? profile.name.trim().slice(0,100) : email;
-          db.prepare("INSERT INTO ev_accounts VALUES(?,?,?,'','customer')").run(id,email,name);
+          if (!approvedAdminLink) {
+            if (email===process.env.FEDGRID_EV_ADMIN_EMAIL?.toLowerCase() || existing) return null;
+            const name = typeof profile.name==='string' && profile.name.trim() ? profile.name.trim().slice(0,100) : email;
+            db.prepare("INSERT INTO ev_accounts VALUES(?,?,?,'','customer')").run(id,email,name);
+          } else {
+            if (db.prepare('SELECT 1 FROM ev_google_accounts WHERE owner=?').get(id)) return null;
+            audit(id,'GOOGLE_ADMIN_LINKED',email);
+          }
           db.prepare('INSERT INTO ev_google_accounts VALUES(?,?)').run(profile.sub,id);
         }
         if (email===bootstrapEmail && db.prepare('INSERT OR IGNORE INTO ev_super_admin VALUES(?,1)').run(id).changes) {
@@ -147,7 +156,8 @@ export function mountReservations(
       issueSession(req,res,owner);
       const staff=db.prepare('SELECT permission FROM ev_staff_grants WHERE email=?').all(email);
       const superAdmin=db.prepare('SELECT 1 FROM ev_super_admin WHERE owner=?').get(owner);
-      res.redirect(superAdmin||staff.some(row=>row.permission!=='gate') ? '/admin' : staff.length ? '/chargepass' : '/ev');
+      const admin = db.prepare("SELECT 1 FROM ev_accounts WHERE id=? AND role='admin'").get(owner);
+      res.redirect(admin||superAdmin||staff.some(row=>row.permission!=='gate') ? '/admin' : staff.length ? '/chargepass' : '/ev');
     })().catch(() => { if(!res.headersSent) res.redirect('/ev?google=failed'); });
   });
   function account(req: Request, admin = false) {
